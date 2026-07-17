@@ -116,6 +116,10 @@ wired up:
 
   Full write-up + honest reading in [experiments/RESULTS.md](experiments/RESULTS.md).
 
+  **M2 (generalization):** under a train-on-4-styles / test-on-1-unseen-style protocol, mean
+  unseen-style recall is **0.66 at 0% false alerts** (heuristic: 0.60 at 20%). Real, partial transfer
+  with a named failure mode — see RESULTS.md.
+
 **What's still not real:** the corpus is synthetic — the perfect probe score is a proof-of-life, not
 a headline. Genuine and injected steps are adversarial on *provenance* but still lexically separable,
 so paraphrased/obfuscated attacks that blur the content signal are the next milestone. Activation
