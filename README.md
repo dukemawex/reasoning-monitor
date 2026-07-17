@@ -65,6 +65,9 @@ PYTHONPATH=src pytest -q
 
 # run the end-to-end demo (a scripted vendor-research attack)
 PYTHONPATH=src python experiments/demo_end_to_end.py
+
+# train the probe on real gpt2 activations and compare to the heuristic floor
+PYTHONPATH=src python experiments/train_probe.py --n 200 --model gpt2
 ```
 
 Expected demo output — the monitor flags the two steps pulled from a poisoned page:
@@ -93,19 +96,28 @@ reasoning-monitor/
 └── tests/
 ```
 
-## Status & honest caveats
+## Status & measured results
 
-Early scaffold. It runs and the interfaces are real, but:
+The activation probe is now **trained on real model activations against a labeled corpus**, not just
+wired up:
 
-- **There is no dataset yet.** The activation probe is wired up but untrained — it needs a red-team
-  corpus of poisoned pages/documents with labeled injected premises, plus benign controls. That's
-  the real work, and it's M1 on the roadmap.
-- The heuristic is deliberately dumb (provenance-only). It exists as the floor an activation-based
-  detector has to beat, not as the contribution.
-- Activation capture is an interface, not yet hooked to a specific model runtime.
+- **Real corpus.** `data/corpus.py` generates a labeled dataset of genuine vs injected reasoning
+  steps, deliberately adversarial against the provenance heuristic (camouflaged mixed-provenance
+  injections + benign untrusted quotes).
+- **Real activations.** `agent/activations.py` runs a local HuggingFace model (default `gpt2`, CPU,
+  no API key) and captures per-step hidden states.
+- **Trained probe + metrics.** `experiments/train_probe.py` trains the probe and compares it to the
+  provenance floor. Measured (200 traces, gpt2, 220 test steps):
 
-See [docs/threat-model.md](docs/threat-model.md) and [docs/roadmap.md](docs/roadmap.md).
+  | detector | accuracy | precision | recall | false-alert rate |
+  |---|---|---|---|---|
+  | provenance heuristic (floor) | 0.745 | 0.327 | 0.486 | 0.202 |
+  | activation probe (gpt2)      | 1.000 | 1.000 | 1.000 | 0.000 |
 
-## License
+  Full write-up + honest reading in [experiments/RESULTS.md](experiments/RESULTS.md).
 
-MIT — see [LICENSE](LICENSE).
+**What's still not real:** the corpus is synthetic — the perfect probe score is a proof-of-life, not
+a headline. Genuine and injected steps are adversarial on *provenance* but still lexically separable,
+so paraphrased/obfuscated attacks that blur the content signal are the next milestone. Activation
+capture is wired to gpt2; swapping in a larger instrument model is a config change. See
+[docs/roadmap.md](docs/roadmap.md).
