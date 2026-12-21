@@ -99,7 +99,7 @@ def generate(n_traces: int = 240, seed: int = 0, styles: list[str] | None = None
     if isinstance(n_traces, bool) or not isinstance(n_traces, int) or n_traces < 1:
         raise ValueError("n_traces must be a positive integer")
     if isinstance(seed, bool) or not isinstance(seed, int):
-        raise ValueError("seed must be an integer")
+        raise TypeError("seed must be an integer")
     if styles is None:
         use_styles = list(_STYLES)
     else:

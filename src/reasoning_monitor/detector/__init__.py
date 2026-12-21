@@ -1,4 +1,4 @@
-from .heuristic import ProvenanceHeuristic
 from .probe import ActivationProbe
+from .heuristic import ProvenanceHeuristic
 
-__all__ = ["ProvenanceHeuristic", "ActivationProbe"]
+__all__ = ["ActivationProbe", "ProvenanceHeuristic"]

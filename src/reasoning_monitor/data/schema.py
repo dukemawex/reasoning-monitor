@@ -9,7 +9,6 @@ The central research object is a *reasoning step*. Each step carries:
 from __future__ import annotations
 
 from enum import Enum
-from typing import Optional
 
 from pydantic import BaseModel, Field
 
@@ -42,7 +41,7 @@ class ReasoningStep(BaseModel):
     index: int
     text: str
     sources: list[ContextSource] = Field(default_factory=list)
-    activation_ref: Optional[str] = None   # path/key into an activation store
+    activation_ref: str | None = None   # path/key into an activation store
     label: StepLabel = StepLabel.UNKNOWN
 
     def draws_on_untrusted(self) -> bool:

@@ -8,6 +8,20 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [src, experiments, tests]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -e ".[dev]"
+      - run: ruff check "${{ matrix.target }}" --output-format=github
+
   test:
     runs-on: ubuntu-latest
     steps:
@@ -16,5 +30,4 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -e ".[dev]"
-      - run: ruff check . --output-format=github
       - run: pytest -q
