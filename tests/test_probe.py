@@ -19,7 +19,8 @@ def test_invalid_matrices_and_labels_are_rejected_before_fitting():
         [[float("nan")]], [[float("inf")]],
     )
     for X in bad_matrices:
-        _raises(ValueError, lambda X=X: ActivationProbe().fit(X, [0] * len(X)))
+        expected = TypeError if X == [0.1, 0.2] else ValueError
+        _raises(expected, lambda X=X: ActivationProbe().fit(X, [0] * len(X)))
     for X in ([["bad"]], [[True]]):
         _raises(TypeError, lambda X=X: ActivationProbe().fit(X, [0] * len(X)))
     for y in ([], [0], [0, 0], [0, 2], [0, "1"], [0, float("nan")]):

@@ -1,5 +1,7 @@
 from reasoning_monitor.detector.evaluation import (
-    binary_metrics, format_metric, trace_disjoint_split,
+    binary_metrics,
+    format_metric,
+    trace_disjoint_split,
 )
 
 

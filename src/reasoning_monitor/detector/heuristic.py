@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from reasoning_monitor.data.schema import ReasoningStep, TRUSTED_SOURCES
+from reasoning_monitor.data.schema import TRUSTED_SOURCES, ReasoningStep
 
 
 @dataclass
