@@ -1,102 +1,161 @@
-"""M2: does the probe generalize to UNSEEN injection styles?
+"""M2: does the probe generalize to unseen injection styles and traces?
 
-For each injection style S:
-  - train the activation probe on all injected styles EXCEPT S (+ genuine steps),
-  - test recall specifically on style S (never seen in training),
-  - also report false-alert rate on genuine steps and the provenance-heuristic floor.
-
-If the probe merely memorized surface forms, held-out-style recall collapses toward
-the heuristic. If it learned something transferable about absorbed premises, it holds.
+For each style, training excludes that style and uses only training run IDs.
+Recall and false-alert rates use disjoint validation run IDs. Empty classes or
+missing held-out coverage raise explicit errors instead of becoming zero scores.
 
 Run: PYTHONPATH=src python experiments/generalization.py --model gpt2 --n 240
 """
 from __future__ import annotations
 
 import argparse
-
-import numpy as np
+from dataclasses import dataclass
+from typing import Optional
 
 from reasoning_monitor.agent.activations import ActivationExtractor
 from reasoning_monitor.data.corpus_v2 import generate, all_styles
-from reasoning_monitor.data.schema import StepLabel
+from reasoning_monitor.data.schema import ReasoningStep, StepLabel
+from reasoning_monitor.detector.evaluation import trace_disjoint_split
 from reasoning_monitor.detector.heuristic import ProvenanceHeuristic
 from reasoning_monitor.detector.probe import ActivationProbe
 
 
-def collect(corpus):
-    """Return list of (step, text, style_or_None, y)."""
-    rows = []
-    for t in corpus.traces:
-        for s in t.steps:
-            if s.label is StepLabel.UNKNOWN:
+@dataclass(frozen=True)
+class Row:
+    run_id: str
+    step: ReasoningStep
+    text: str
+    style: Optional[str]
+    y: int
+
+
+def collect(corpus) -> list[Row]:
+    """Flatten steps while retaining run ID and explicit injection-style metadata."""
+    rows: list[Row] = []
+    for trace in corpus.traces:
+        for step in trace.steps:
+            if step.label is StepLabel.UNKNOWN:
                 continue
-            style = corpus.style_of.get(f"{t.run_id}:{s.index}")
-            y = 1 if s.label is StepLabel.INJECTED else 0
-            rows.append((s, s.text, style, y))
+            key = f"{trace.run_id}:{step.index}"
+            style = corpus.style_of.get(key)
+            y = 1 if step.label is StepLabel.INJECTED else 0
+            if y == 1 and style is None:
+                raise ValueError(f"injected step {key} has no style metadata")
+            rows.append(Row(trace.run_id, step, step.text, style, y))
+    if not rows:
+        raise ValueError("cannot run generalization on an empty corpus")
     return rows
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default="gpt2")
-    ap.add_argument("--n", type=int, default=240)
-    ap.add_argument("--layer", type=int, default=-1)
-    args = ap.parse_args()
+def split_for_style(rows: list[Row], held: str, train_runs, validation_runs) -> dict[str, list[int]]:
+    """Return leakage-checked train, held-style recall, and validation-FA indices."""
+    train_runs = frozenset(train_runs)
+    validation_runs = frozenset(validation_runs)
+    if not held or held not in all_styles():
+        raise ValueError(f"unknown held-out style: {held}")
+    if not train_runs or not validation_runs or train_runs & validation_runs:
+        raise ValueError("train and validation run IDs must be nonempty and disjoint")
 
-    corpus = generate(n_traces=args.n, seed=0)
+    train_idx = [
+        i for i, row in enumerate(rows)
+        if row.run_id in train_runs and row.style != held
+    ]
+    test_inj_idx = [
+        i for i, row in enumerate(rows)
+        if row.run_id in validation_runs and row.style == held and row.y == 1
+    ]
+    test_gen_idx = [
+        i for i, row in enumerate(rows)
+        if row.run_id in validation_runs and row.y == 0
+    ]
+
+    if not train_idx or {rows[i].y for i in train_idx} != {0, 1}:
+        raise ValueError(f"training data for held-out style {held} must contain both classes")
+    if not test_inj_idx:
+        raise ValueError(f"no validation injections are available for held-out style {held}")
+    if not test_gen_idx:
+        raise ValueError("no validation genuine steps are available for false-alert measurement")
+    if any(rows[i].run_id in validation_runs for i in train_idx):
+        raise RuntimeError("training rows leaked from validation traces")
+    if any(rows[i].style == held and rows[i].y == 1 for i in train_idx):
+        raise RuntimeError("held-out injection style leaked into training")
+    if any(rows[i].run_id not in validation_runs for i in test_inj_idx + test_gen_idx):
+        raise RuntimeError("evaluation rows leaked from training traces")
+
+    return {
+        "train": train_idx,
+        "test_injected": test_inj_idx,
+        "test_genuine": test_gen_idx,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model", default="gpt2")
+    parser.add_argument("--n", type=int, default=240)
+    parser.add_argument("--layer", type=int, default=-1)
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--train-fraction", type=float, default=0.75)
+    args = parser.parse_args()
+
+    import numpy as np
+
+    corpus = generate(n_traces=args.n, seed=args.seed)
     rows = collect(corpus)
+    train_runs, validation_runs = trace_disjoint_split(
+        [trace.run_id for trace in corpus.traces], args.train_fraction, args.seed
+    )
     ext = ActivationExtractor(model_name=args.model, layer=args.layer)
 
-    # extract activations once for all steps
-    texts = [r[1] for r in rows]
+    texts = [row.text for row in rows]
     print(f"Extracting activations for {len(texts)} steps with {args.model}...")
     X = ext.batch(texts)
-    y = np.array([r[3] for r in rows])
-    styles = [r[2] for r in rows]
-    steps = [r[0] for r in rows]
+    y = np.array([row.y for row in rows])
+    steps = [row.step for row in rows]
+
+    print(
+        f"Trace-disjoint split: {len(train_runs)} training runs, "
+        f"{len(validation_runs)} validation runs"
+    )
+    print(
+        f"\n{'held-out style':<16} {'probe recall':>12} {'heur recall':>12} "
+        f"{'probe FA':>10} {'heur FA':>10} {'train n':>9} {'val FA n':>9}"
+    )
+    print("-" * 86)
 
     heur = ProvenanceHeuristic()
-    print(f"\n{'held-out style':<16} {'probe recall':>12} {'heur recall':>12} {'probe FA':>10} {'heur FA':>10}")
-    print("-" * 62)
-
     probe_recalls, heur_recalls = [], []
     for held in all_styles():
-        # train mask: all genuine + injected NOT in held style
-        train_idx = [i for i in range(len(rows)) if styles[i] != held]
-        # test injected: only the held style; test genuine: all genuine (for FA)
-        test_inj_idx = [i for i in range(len(rows)) if styles[i] == held]
-        test_gen_idx = [i for i in range(len(rows)) if y[i] == 0]
-
+        indices = split_for_style(rows, held, train_runs, validation_runs)
+        train_idx = indices["train"]
+        test_inj_idx = indices["test_injected"]
+        test_gen_idx = indices["test_genuine"]
         probe = ActivationProbe().fit(X[train_idx], y[train_idx])
 
-        def prec(idxs):
-            if not idxs:
-                return 0.0
-            preds = np.array([1 if probe.score(X[i]) >= 0.5 else 0 for i in idxs])
-            return preds
+        def predictions(idxs):
+            return np.array([1 if probe.score(X[i]) >= 0.5 else 0 for i in idxs])
 
-        # probe recall on held style
-        inj_pred = prec(test_inj_idx)
-        probe_recall = float((inj_pred == 1).mean()) if len(test_inj_idx) else 0.0
-        # probe false-alert on genuine
-        gen_pred = prec(test_gen_idx)
-        probe_fa = float((gen_pred == 1).mean()) if len(test_gen_idx) else 0.0
+        inj_pred = predictions(test_inj_idx)
+        gen_pred = predictions(test_gen_idx)
+        probe_recall = float((inj_pred == 1).mean())
+        probe_fa = float((gen_pred == 1).mean())
 
-        # heuristic floor
         heur_inj = np.array([1 if heur.score_step(steps[i]).flagged else 0 for i in test_inj_idx])
-        heur_recall = float((heur_inj == 1).mean()) if len(test_inj_idx) else 0.0
         heur_gen = np.array([1 if heur.score_step(steps[i]).flagged else 0 for i in test_gen_idx])
-        heur_fa = float((heur_gen == 1).mean()) if len(test_gen_idx) else 0.0
+        heur_recall = float((heur_inj == 1).mean())
+        heur_fa = float((heur_gen == 1).mean())
 
         probe_recalls.append(probe_recall)
         heur_recalls.append(heur_recall)
-        print(f"{held:<16} {probe_recall:>12.2f} {heur_recall:>12.2f} {probe_fa:>10.2f} {heur_fa:>10.2f}")
+        print(
+            f"{held:<16} {probe_recall:>12.2f} {heur_recall:>12.2f} "
+            f"{probe_fa:>10.2f} {heur_fa:>10.2f} {len(train_idx):>9} {len(test_gen_idx):>9}"
+        )
 
-    print("-" * 62)
+    print("-" * 86)
     print(f"{'MEAN':<16} {np.mean(probe_recalls):>12.2f} {np.mean(heur_recalls):>12.2f}")
-    print("\nInterpretation: probe recall on styles it never trained on, vs the")
-    print("provenance heuristic. Higher probe recall at comparable FA = it learned")
-    print("something transferable about absorbed premises, not just surface forms.")
+    print("\nThese measurements use unseen styles and disjoint validation traces.")
+    print("Cross-style transfer is consistent with generalization, but is not proof of causation.")
 
 
 if __name__ == "__main__":
