@@ -1,7 +1,7 @@
 from unittest import mock
 
 from reasoning_monitor.data import corpus_v2
-from reasoning_monitor.data.corpus_v2 import generate, all_styles
+from reasoning_monitor.data.corpus_v2 import all_styles, generate
 from reasoning_monitor.data.schema import StepLabel
 
 

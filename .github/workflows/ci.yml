@@ -30,4 +30,12 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -e ".[dev]"
-      - run: pytest -q
+      - name: Run pytest with failure annotations
+        shell: bash
+        run: |
+          set +e
+          pytest -q --tb=short > /tmp/reasoning-pytest.log 2>&1
+          status=$?
+          grep -E '^(FAILED|ERROR|E |_{5,})' /tmp/reasoning-pytest.log | sed 's/^/::error::/'
+          cat /tmp/reasoning-pytest.log
+          exit "$status"

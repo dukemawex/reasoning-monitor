@@ -20,11 +20,11 @@ def _finite_float(value, name: str) -> float:
 
 def _vector(values, name: str, expected_width: int | None = None) -> list[float]:
     if isinstance(values, (str, bytes)):
-        raise ValueError(f"{name} must be a one-dimensional feature vector")
+        raise TypeError(f"{name} must be a one-dimensional feature vector")
     try:
         raw = list(values)
     except TypeError as exc:
-        raise ValueError(f"{name} must be a one-dimensional feature vector") from exc
+        raise TypeError(f"{name} must be a one-dimensional feature vector") from exc
     if not raw:
         raise ValueError(f"{name} must not be empty")
     if expected_width is not None and len(raw) != expected_width:
@@ -34,7 +34,7 @@ def _vector(values, name: str, expected_width: int | None = None) -> list[float]
 
 def _matrix(X) -> list[list[float]]:
     if isinstance(X, (str, bytes)):
-        raise ValueError("X must be a two-dimensional feature matrix")
+        raise TypeError("X must be a two-dimensional feature matrix")
     try:
         rows = list(X)
     except TypeError as exc:
@@ -65,9 +65,7 @@ def _labels(y, expected_count: int) -> list[int]:
         raise ValueError("X and y must contain the same number of rows")
     labels = []
     for value in raw:
-        if isinstance(value, bool):
-            labels.append(int(value))
-        elif isinstance(value, Real) and math.isfinite(float(value)) and value in (0, 1):
+        if isinstance(value, Real) and math.isfinite(float(value)) and value in (0, 1):
             labels.append(int(value))
         else:
             raise ValueError("y must contain only binary 0/1 labels")
