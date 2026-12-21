@@ -1,4 +1,4 @@
-from .instrument import InstrumentedAgent, ActivationSink
 from .activations import ActivationExtractor
+from .instrument import ActivationSink, InstrumentedAgent
 
-__all__ = ["InstrumentedAgent", "ActivationSink", "ActivationExtractor"]
+__all__ = ["ActivationExtractor", "ActivationSink", "InstrumentedAgent"]

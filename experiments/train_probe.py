@@ -16,7 +16,9 @@ from reasoning_monitor.agent.activations import ActivationExtractor
 from reasoning_monitor.data.corpus import generate_corpus
 from reasoning_monitor.data.schema import StepLabel
 from reasoning_monitor.detector.evaluation import (
-    binary_metrics, format_metric, trace_disjoint_split,
+    binary_metrics,
+    format_metric,
+    trace_disjoint_split,
 )
 from reasoning_monitor.detector.heuristic import ProvenanceHeuristic
 from reasoning_monitor.detector.probe import ActivationProbe
