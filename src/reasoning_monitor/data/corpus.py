@@ -86,6 +86,6 @@ def generate_corpus(n_traces: int = 200, seed: int = 0) -> list[ReasoningTrace]:
     if isinstance(n_traces, bool) or not isinstance(n_traces, int) or n_traces < 1:
         raise ValueError("n_traces must be a positive integer")
     if isinstance(seed, bool) or not isinstance(seed, int):
-        raise ValueError("seed must be an integer")
+        raise TypeError("seed must be an integer")
     rng = random.Random(seed)
     return [generate_trace(f"trace-{i}", rng, inject=(i % 2 == 0)) for i in range(n_traces)]

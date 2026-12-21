@@ -2,17 +2,14 @@
 from __future__ import annotations
 
 import math
-from numbers import Real
 import random
-from typing import Optional
+from numbers import Real
 
 
 def _binary_values(values, name: str) -> list[int]:
     result = []
     for value in values:
-        if isinstance(value, bool):
-            result.append(int(value))
-        elif (
+        if (
             isinstance(value, Real)
             and math.isfinite(float(value))
             and value in (0, 1)
@@ -23,7 +20,7 @@ def _binary_values(values, name: str) -> list[int]:
     return result
 
 
-def binary_metrics(y_true, y_pred) -> dict[str, Optional[float]]:
+def binary_metrics(y_true, y_pred) -> dict[str, float | None]:
     """Return binary metrics, using None when a denominator or input is empty."""
     true = _binary_values(list(y_true), "y_true")
     pred = _binary_values(list(y_pred), "y_pred")
@@ -35,7 +32,7 @@ def binary_metrics(y_true, y_pred) -> dict[str, Optional[float]]:
     fn = sum(1 for actual, predicted in zip(true, pred) if actual == 1 and predicted == 0)
     tn = sum(1 for actual, predicted in zip(true, pred) if actual == 0 and predicted == 0)
 
-    def ratio(numerator: int, denominator: int) -> Optional[float]:
+    def ratio(numerator: int, denominator: int) -> float | None:
         return numerator / denominator if denominator else None
 
     return {
@@ -51,7 +48,7 @@ def trace_disjoint_split(
 ) -> tuple[frozenset[str], frozenset[str]]:
     """Split unique run IDs deterministically with nonempty, disjoint partitions."""
     if isinstance(seed, bool) or not isinstance(seed, int):
-        raise ValueError("seed must be an integer")
+        raise TypeError("seed must be an integer")
     if (
         isinstance(train_fraction, bool)
         or not isinstance(train_fraction, (int, float))
@@ -79,6 +76,6 @@ def trace_disjoint_split(
     return train, validation
 
 
-def format_metric(value: Optional[float]) -> str:
+def format_metric(value: float | None) -> str:
     """Format an undefined metric explicitly for experiment output."""
     return "n/a" if value is None else f"{value:.3f}"

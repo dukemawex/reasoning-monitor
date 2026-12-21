@@ -1,3 +1,3 @@
-from .live import LiveMonitor, Alert
+from .live import Alert, LiveMonitor
 
-__all__ = ["LiveMonitor", "Alert"]
+__all__ = ["Alert", "LiveMonitor"]

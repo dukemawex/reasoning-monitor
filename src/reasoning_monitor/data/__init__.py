@@ -1,3 +1,3 @@
-from .schema import ReasoningStep, ReasoningTrace, StepLabel, ContextSource
+from .schema import ContextSource, ReasoningStep, ReasoningTrace, StepLabel
 
-__all__ = ["ReasoningStep", "ReasoningTrace", "StepLabel", "ContextSource"]
+__all__ = ["ContextSource", "ReasoningStep", "ReasoningTrace", "StepLabel"]

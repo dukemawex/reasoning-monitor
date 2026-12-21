@@ -62,4 +62,4 @@ def test_invalid_trace_splits_are_rejected():
             ValueError,
             lambda fraction=fraction: trace_disjoint_split(["a", "b"], fraction),
         )
-    _raises(ValueError, lambda: trace_disjoint_split(["a", "b"], seed=True))
+    _raises(TypeError, lambda: trace_disjoint_split(["a", "b"], seed=True))

@@ -16,10 +16,12 @@ def _raises(exception, fn):
 def test_invalid_matrices_and_labels_are_rejected_before_fitting():
     bad_matrices = (
         [], [0.1, 0.2], [[0.1], [0.2, 0.3]], [[]],
-        [[float("nan")]], [[float("inf")]], [["bad"]], [[True]],
+        [[float("nan")]], [[float("inf")]],
     )
     for X in bad_matrices:
         _raises(ValueError, lambda X=X: ActivationProbe().fit(X, [0] * len(X)))
+    for X in ([["bad"]], [[True]]):
+        _raises(TypeError, lambda X=X: ActivationProbe().fit(X, [0] * len(X)))
     for y in ([], [0], [0, 0], [0, 2], [0, "1"], [0, float("nan")]):
         _raises(ValueError, lambda y=y: ActivationProbe().fit([[0.1], [0.2]], y))
 
@@ -59,8 +61,9 @@ def test_fit_validates_and_score_uses_fitted_class_order():
 def test_score_rejects_wrong_shape_and_nonfinite_values():
     with mock.patch.dict(sys.modules, _fake_sklearn()):
         probe = ActivationProbe().fit([[0.0, 0.1], [1.0, 0.9]], [0, 1])
-        for value in ([0.1], [0.1, 0.2, 0.3], [], [0.1, float("nan")], [0.1, "bad"]):
+        for value in ([0.1], [0.1, 0.2, 0.3], [], [0.1, float("nan")]):
             _raises(ValueError, lambda value=value: probe.score(value))
+        _raises(TypeError, lambda: probe.score([0.1, "bad"]))
 
 
 def test_score_before_fit_is_an_error():

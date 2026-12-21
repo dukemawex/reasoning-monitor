@@ -11,7 +11,7 @@ from numbers import Real
 
 def _finite_float(value, name: str) -> float:
     if isinstance(value, bool) or not isinstance(value, Real):
-        raise ValueError(f"{name} must contain only real numeric values")
+        raise TypeError(f"{name} must contain only real numeric values")
     result = float(value)
     if not math.isfinite(result):
         raise ValueError(f"{name} must contain only finite values")
@@ -81,7 +81,7 @@ class ActivationProbe:
         self._model = None
         self._n_features: int | None = None
 
-    def fit(self, X, y) -> "ActivationProbe":
+    def fit(self, X, y) -> ActivationProbe:
         matrix = _matrix(X)
         labels = _labels(y, len(matrix))
 
