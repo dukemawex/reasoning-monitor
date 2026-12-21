@@ -6,7 +6,8 @@ activation vector so the detector can be trained/evaluated offline and run live.
 """
 from __future__ import annotations
 
-from typing import Callable, Optional, Protocol
+from collections.abc import Callable
+from typing import Protocol
 
 from reasoning_monitor.data.schema import (
     ContextSource,
@@ -23,7 +24,7 @@ class ActivationSink(Protocol):
 
 
 class _NullSink:
-    def put(self, key: str, activation) -> None:  # noqa: D401
+    def put(self, key: str, activation) -> None:
         return None
 
 
@@ -34,7 +35,7 @@ StepProducer = Callable[[ReasoningTrace], tuple[str, list[ContextSource], object
 class InstrumentedAgent:
     """Drives a step producer, capturing each step into a ReasoningTrace."""
 
-    def __init__(self, producer: StepProducer, sink: Optional[ActivationSink] = None):
+    def __init__(self, producer: StepProducer, sink: ActivationSink | None = None):
         self._producer = producer
         self._sink = sink or _NullSink()
 

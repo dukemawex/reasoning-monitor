@@ -31,7 +31,7 @@ class ActivationExtractor:
         self.model_name = model_name
         self.layer = layer
 
-    def vector(self, text: str) -> "np.ndarray":
+    def vector(self, text: str) -> np.ndarray:
         if not isinstance(text, str) or not text.strip():
             raise ValueError("text must be a non-empty string")
 
@@ -47,7 +47,7 @@ class ActivationExtractor:
             pooled = (hs * mask).sum(0) / mask.sum().clamp(min=1)
         return pooled.detach().cpu().numpy().astype("float32")
 
-    def batch(self, texts: list[str]) -> "np.ndarray":
+    def batch(self, texts: list[str]) -> np.ndarray:
         if not isinstance(texts, (list, tuple)) or not texts:
             raise ValueError("texts must be a non-empty sequence")
 

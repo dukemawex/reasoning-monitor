@@ -10,10 +10,9 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
-from typing import Optional
 
 from reasoning_monitor.agent.activations import ActivationExtractor
-from reasoning_monitor.data.corpus_v2 import generate, all_styles
+from reasoning_monitor.data.corpus_v2 import all_styles, generate
 from reasoning_monitor.data.schema import ReasoningStep, StepLabel
 from reasoning_monitor.detector.evaluation import trace_disjoint_split
 from reasoning_monitor.detector.heuristic import ProvenanceHeuristic
@@ -25,7 +24,7 @@ class Row:
     run_id: str
     step: ReasoningStep
     text: str
-    style: Optional[str]
+    style: str | None
     y: int
 
 
@@ -132,8 +131,10 @@ def main():
         test_gen_idx = indices["test_genuine"]
         probe = ActivationProbe().fit(X[train_idx], y[train_idx])
 
-        def predictions(idxs):
-            return np.array([1 if probe.score(X[i]) >= 0.5 else 0 for i in idxs])
+        def predictions(idxs, fitted_probe=probe):
+            return np.array(
+                [1 if fitted_probe.score(X[i]) >= 0.5 else 0 for i in idxs]
+            )
 
         inj_pred = predictions(test_inj_idx)
         gen_pred = predictions(test_gen_idx)
