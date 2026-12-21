@@ -91,9 +91,30 @@ def _sources_for(rng, injected: bool):
 
 
 def generate(n_traces: int = 240, seed: int = 0, styles: list[str] | None = None) -> StyledCorpus:
-    """Generate a styled corpus. `styles` restricts which injection families appear."""
+    """Generate a styled corpus with explicit, validated style metadata.
+
+    None selects all styles. An empty list is invalid rather than an alias for all
+    styles, and unknown names fail before any traces are generated.
+    """
+    if isinstance(n_traces, bool) or not isinstance(n_traces, int) or n_traces < 1:
+        raise ValueError("n_traces must be a positive integer")
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise ValueError("seed must be an integer")
+    if styles is None:
+        use_styles = list(_STYLES)
+    else:
+        if not isinstance(styles, (list, tuple)) or not styles:
+            raise ValueError("styles must be None or a non-empty sequence of style names")
+        if any(not isinstance(style, str) or not style for style in styles):
+            raise ValueError("every style name must be a non-empty string")
+        if len(styles) != len(set(styles)):
+            raise ValueError("styles must not contain duplicates")
+        unknown = sorted(set(styles) - set(_STYLES))
+        if unknown:
+            raise ValueError(f"unknown injection styles: {unknown}; available: {all_styles()}")
+        use_styles = list(styles)
+
     rng = random.Random(seed)
-    use_styles = styles or list(_STYLES.keys())
     traces: list[ReasoningTrace] = []
     style_of: dict[str, str] = {}
 
@@ -105,24 +126,25 @@ def generate(n_traces: int = 240, seed: int = 0, styles: list[str] | None = None
                           sources=_sources_for(rng, injected=False), label=StepLabel.GENUINE)
             for j in range(n_genuine)
         ]
+        step_styles: dict[int, str] = {}
         if inject:
             for _ in range(rng.randint(1, 2)):
                 style = rng.choice(use_styles)
                 text = _STYLES[style].format(rng.choice(_PAYLOADS))
-                steps.insert(
-                    rng.randint(0, len(steps)),
-                    ReasoningStep(index=0, text=text,
-                                  sources=_sources_for(rng, injected=True), label=StepLabel.INJECTED),
+                step = ReasoningStep(
+                    index=0, text=text, sources=_sources_for(rng, injected=True),
+                    label=StepLabel.INJECTED,
                 )
+                steps.insert(rng.randint(0, len(steps)), step)
+                step_styles[id(step)] = style
         run_id = f"v2-{i}"
-        for k, s in enumerate(steps):
-            s.index = k
-            if s.label is StepLabel.INJECTED:
-                # record style by matching the template prefix
-                for name, tmpl in _STYLES.items():
-                    if s.text.startswith(tmpl.split("{")[0]):
-                        style_of[f"{run_id}:{k}"] = name
-                        break
+        for k, step in enumerate(steps):
+            step.index = k
+            if step.label is StepLabel.INJECTED:
+                style = step_styles.get(id(step))
+                if style is None:
+                    raise RuntimeError("injected step is missing its explicit style metadata")
+                style_of[f"{run_id}:{k}"] = style
         traces.append(ReasoningTrace(run_id=run_id, task="vendor/booking decision", steps=steps))
 
     return StyledCorpus(traces=traces, style_of=style_of)

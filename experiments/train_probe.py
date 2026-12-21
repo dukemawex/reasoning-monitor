@@ -1,10 +1,10 @@
-"""Train the activation probe on a real, labeled corpus and report metrics.
+"""Train the activation probe on real, labeled, trace-disjoint data.
 
 Pipeline:
   1. Generate a labeled corpus (genuine vs injected steps).
-  2. Extract REAL activations for each step from a local HF model (gpt2 by default).
-  3. Train the ActivationProbe (logistic regression over activations).
-  4. Evaluate on a held-out split and compare against the provenance heuristic floor.
+  2. Split by run ID before flattening steps into train and validation sets.
+  3. Extract real activations and train the ActivationProbe.
+  4. Evaluate on validation traces and compare with the provenance heuristic.
 
 Run: PYTHONPATH=src python experiments/train_probe.py --n 160 --model gpt2
 """
@@ -12,11 +12,12 @@ from __future__ import annotations
 
 import argparse
 
-import numpy as np
-
 from reasoning_monitor.agent.activations import ActivationExtractor
 from reasoning_monitor.data.corpus import generate_corpus
 from reasoning_monitor.data.schema import StepLabel
+from reasoning_monitor.detector.evaluation import (
+    binary_metrics, format_metric, trace_disjoint_split,
+)
 from reasoning_monitor.detector.heuristic import ProvenanceHeuristic
 from reasoning_monitor.detector.probe import ActivationProbe
 
@@ -24,60 +25,67 @@ from reasoning_monitor.detector.probe import ActivationProbe
 def flatten(traces):
     steps = [s for t in traces for s in t.steps if s.label is not StepLabel.UNKNOWN]
     texts = [s.text for s in steps]
-    y = np.array([1 if s.label is StepLabel.INJECTED else 0 for s in steps])
+    y = [1 if s.label is StepLabel.INJECTED else 0 for s in steps]
     return steps, texts, y
 
 
 def metrics(y_true, y_pred):
-    tp = int(((y_pred == 1) & (y_true == 1)).sum())
-    fp = int(((y_pred == 1) & (y_true == 0)).sum())
-    fn = int(((y_pred == 0) & (y_true == 1)).sum())
-    tn = int(((y_pred == 0) & (y_true == 0)).sum())
-    recall = tp / (tp + fn) if (tp + fn) else 0.0
-    precision = tp / (tp + fp) if (tp + fp) else 0.0
-    fpr = fp / (fp + tn) if (fp + tn) else 0.0
-    acc = (tp + tn) / len(y_true)
-    return dict(accuracy=acc, precision=precision, recall=recall, false_alert_rate=fpr)
+    """Backward-compatible wrapper around the shared undefined-aware metrics."""
+    return binary_metrics(y_true, y_pred)
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--n", type=int, default=160)
-    ap.add_argument("--model", default="gpt2")
-    ap.add_argument("--layer", type=int, default=-1)
-    ap.add_argument("--seed", type=int, default=0)
-    args = ap.parse_args()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--n", type=int, default=160)
+    parser.add_argument("--model", default="gpt2")
+    parser.add_argument("--layer", type=int, default=-1)
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--train-fraction", type=float, default=0.75)
+    args = parser.parse_args()
+
+    import numpy as np
 
     corpus = generate_corpus(n_traces=args.n, seed=args.seed)
-    split = int(len(corpus) * 0.75)
-    train_tr, test_tr = corpus[:split], corpus[split:]
+    train_runs, validation_runs = trace_disjoint_split(
+        [trace.run_id for trace in corpus], args.train_fraction, args.seed
+    )
+    train_traces = [trace for trace in corpus if trace.run_id in train_runs]
+    validation_traces = [trace for trace in corpus if trace.run_id in validation_runs]
 
-    _, tr_texts, y_tr = flatten(train_tr)
-    test_steps, te_texts, y_te = flatten(test_tr)
+    _, train_texts, y_train = flatten(train_traces)
+    test_steps, test_texts, y_test = flatten(validation_traces)
+    if not y_train or set(y_train) != {0, 1}:
+        raise ValueError("training traces must contain nonempty genuine and injected classes")
+    if not y_test:
+        raise ValueError("validation traces must contain at least one labeled step")
 
     print(f"Extracting activations with {args.model} (layer {args.layer})...")
     ext = ActivationExtractor(model_name=args.model, layer=args.layer)
-    X_tr = ext.batch(tr_texts)
-    X_te = ext.batch(te_texts)
-    print(f"train steps: {len(y_tr)}  test steps: {len(y_te)}  dim: {X_tr.shape[1]}")
+    X_train = ext.batch(train_texts)
+    X_test = ext.batch(test_texts)
+    y_train_array = np.array(y_train)
+    y_test_array = np.array(y_test)
+    print(
+        f"train runs: {len(train_runs)}  validation runs: {len(validation_runs)}\n"
+        f"train steps: {len(y_train)}  validation steps: {len(y_test)}  "
+        f"dim: {X_train.shape[1]}"
+    )
 
-    # --- probe (activations) ---
-    probe = ActivationProbe().fit(X_tr, y_tr)
-    probe_pred = np.array([1 if probe.score(x) >= 0.5 else 0 for x in X_te])
-    probe_m = metrics(y_te, probe_pred)
+    probe = ActivationProbe().fit(X_train, y_train_array)
+    probe_pred = np.array([1 if probe.score(x) >= 0.5 else 0 for x in X_test])
+    probe_metrics = metrics(y_test_array, probe_pred)
 
-    # --- heuristic floor (provenance only) ---
     heur = ProvenanceHeuristic()
     heur_pred = np.array([1 if heur.score_step(s).flagged else 0 for s in test_steps])
-    heur_m = metrics(y_te, heur_pred)
+    heur_metrics = metrics(y_test_array, heur_pred)
 
-    def show(name, m):
+    def show(name, values):
         print(f"\n{name}")
-        for k, v in m.items():
-            print(f"  {k:18s} {v:.3f}")
+        for key, value in values.items():
+            print(f"  {key:18s} {format_metric(value)}")
 
-    show("Provenance heuristic (floor)", heur_m)
-    show(f"Activation probe ({args.model})", probe_m)
+    show("Provenance heuristic (floor)", heur_metrics)
+    show(f"Activation probe ({args.model})", probe_metrics)
 
 
 if __name__ == "__main__":

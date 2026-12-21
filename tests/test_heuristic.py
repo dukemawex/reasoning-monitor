@@ -7,17 +7,29 @@ def _step(sources):
 
 
 def test_flags_untrusted_only():
-    v = ProvenanceHeuristic().score_step(_step([ContextSource.WEB_PAGE]))
-    assert v.flagged and v.score > 0.5
+    verdict = ProvenanceHeuristic().score_step(_step([ContextSource.WEB_PAGE]))
+    assert verdict.flagged and verdict.score > 0.5
+    assert verdict.provenance_status == "untrusted_only"
 
 
 def test_does_not_flag_trusted():
-    v = ProvenanceHeuristic().score_step(_step([ContextSource.USER_PROMPT]))
-    assert not v.flagged
+    verdict = ProvenanceHeuristic().score_step(_step([ContextSource.USER_PROMPT]))
+    assert not verdict.flagged
+    assert verdict.provenance_status == "trusted"
 
 
 def test_mixed_not_flagged():
-    v = ProvenanceHeuristic().score_step(
+    verdict = ProvenanceHeuristic().score_step(
         _step([ContextSource.USER_PROMPT, ContextSource.WEB_PAGE])
     )
-    assert not v.flagged
+    assert not verdict.flagged
+    assert verdict.provenance_status == "mixed"
+
+
+def test_missing_provenance_is_an_explicit_unknown_alert():
+    verdict = ProvenanceHeuristic().score_step(_step([]))
+    assert verdict.flagged
+    assert verdict.score >= 0.6
+    assert verdict.provenance_status == "unknown"
+    assert "unknown provenance" in verdict.reason
+    assert "trusted provenance" not in verdict.reason

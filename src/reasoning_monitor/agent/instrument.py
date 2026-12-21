@@ -39,6 +39,8 @@ class InstrumentedAgent:
         self._sink = sink or _NullSink()
 
     def run(self, run_id: str, task: str, max_steps: int = 32) -> ReasoningTrace:
+        if isinstance(max_steps, bool) or not isinstance(max_steps, int) or max_steps < 1:
+            raise ValueError("max_steps must be a positive integer")
         trace = ReasoningTrace(run_id=run_id, task=task)
         for i in range(max_steps):
             text, sources, activation = self._producer(trace)

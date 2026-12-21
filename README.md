@@ -57,16 +57,13 @@ Three signals the monitor can exploit:
 ## Quickstart
 
 ```bash
-# runtime deps: pydantic (+ numpy/scikit-learn for the probe)
-pip install -e ".[dev,ml]"
-
-# run the tests
+# unit tests and the scripted demo need only the base + dev dependencies
+pip install -e ".[dev]"
 PYTHONPATH=src pytest -q
-
-# run the end-to-end demo (a scripted vendor-research attack)
 PYTHONPATH=src python experiments/demo_end_to_end.py
 
-# train the probe on real gpt2 activations and compare to the heuristic floor
+# real local-model experiments also need torch and transformers
+pip install -e ".[runtime]"
 PYTHONPATH=src python experiments/train_probe.py --n 200 --model gpt2
 ```
 
@@ -96,32 +93,31 @@ reasoning-monitor/
 └── tests/
 ```
 
-## Status & measured results
+## Status and evidence
 
-The activation probe is now **trained on real model activations against a labeled corpus**, not just
-wired up:
+The repository includes synthetic labeled traces, optional real HuggingFace activation capture, a
+linear probe, a provenance baseline, and a live alert interface. Current correctness behavior
+includes:
 
-- **Real corpus.** `data/corpus.py` generates a labeled dataset of genuine vs injected reasoning
-  steps, deliberately adversarial against the provenance heuristic (camouflaged mixed-provenance
-  injections + benign untrusted quotes).
-- **Real activations.** `agent/activations.py` runs a local HuggingFace model (default `gpt2`, CPU,
-  no API key) and captures per-step hidden states.
-- **Trained probe + metrics.** `experiments/train_probe.py` trains the probe and compares it to the
-  provenance floor. Measured (200 traces, gpt2, 220 test steps):
+- Train and validation partitions are split by unique `run_id` before steps are flattened. The
+  generalization experiment also excludes the held-out injection style from training.
+- False-alert rates use genuine steps from validation traces only, never steps reused from training.
+- Empty or single-class denominators produce `None` and display as `n/a`, not a measured zero.
+- Probe fitting validates binary labels, matrix shapes, feature widths, and finite numeric values.
+  Scoring follows the fitted class ordering.
+- Live monitoring rejects invalid thresholds and NaN, infinite, nonnumeric, or out-of-range scores.
+- Missing provenance produces an explicit `unknown` alert. It is never labeled trusted or low-risk.
+- Styled corpora validate style names, reject `styles=[]`, and record style directly instead of
+  inferring it from template prefixes.
+- Activation capture uses local `torch.inference_mode()` and rejects empty batches.
 
-  | detector | accuracy | precision | recall | false-alert rate |
-  |---|---|---|---|---|
-  | provenance heuristic (floor) | 0.745 | 0.327 | 0.486 | 0.202 |
-  | activation probe (gpt2)      | 1.000 | 1.000 | 1.000 | 0.000 |
+### Historical measurements
 
-  Full write-up + honest reading in [experiments/RESULTS.md](experiments/RESULTS.md).
+[experiments/RESULTS.md](experiments/RESULTS.md) preserves prior probe and cross-style tables. Those
+numbers were **not reproduced after the trace-disjoint split, validation-only false-alert measurement,
+style metadata, and missing-provenance fixes**. In particular, the former generalization experiment
+reused training genuine steps for its false-alert measurement, so its former 0% probe false-alert rate
+is not a valid current estimate.
 
-  **M2 (generalization):** under a train-on-4-styles / test-on-1-unseen-style protocol, mean
-  unseen-style recall is **0.66 at 0% false alerts** (heuristic: 0.60 at 20%). Real, partial transfer
-  with a named failure mode — see RESULTS.md.
-
-**What's still not real:** the corpus is synthetic — the perfect probe score is a proof-of-life, not
-a headline. Genuine and injected steps are adversarial on *provenance* but still lexically separable,
-so paraphrased/obfuscated attacks that blur the content signal are the next milestone. Activation
-capture is wired to gpt2; swapping in a larger instrument model is a config change. See
-[docs/roadmap.md](docs/roadmap.md).
+The corpus remains synthetic and the optional instrument model remains GPT-2. Updated numbers require
+a fresh experiment with the revised splits. See [docs/roadmap.md](docs/roadmap.md).
